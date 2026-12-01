@@ -11,6 +11,39 @@ const SESSION = path.join(ROOT, process.env.SESSION_DIR || 'session')
 
 process.env.RUN_ID = RUN_ID
 
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '')
+const SUPABASE_KEY = process.env.SUPABASE_KEY || ''
+const BUCKET = process.env.SESSION_BUCKET || 'wa-session'
+let tail = ''
+
+async function publishPairing(code) {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return
+  try {
+    await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/state/pairing.txt`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'text/plain',
+        'x-upsert': 'true'
+      },
+      body: `${code}\n${new Date().toISOString()}\n`
+    })
+    console.log(`[RUNNER] kode pairing disimpan: ${code}`)
+  } catch (e) {
+    console.error('[RUNNER] gagal simpan pairing', e.message)
+  }
+}
+
+function scan(chunk) {
+  tail = (tail + chunk).slice(-4000)
+  const m = tail.match(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/)
+  if (m) {
+    tail = ''
+    publishPairing(m[0])
+  }
+}
+
 function sync(args, inherit) {
   return new Promise((resolve) => {
     const p = spawn(process.execPath, [SYNC, ...args], {
@@ -44,8 +77,15 @@ async function main() {
   const bot = spawn(process.execPath, [path.join(ROOT, 'index.js')], {
     cwd: ROOT,
     env: process.env,
-    stdio: 'inherit'
+    stdio: ['ignore', 'pipe', 'pipe']
   })
+
+  const relay = (chunk) => {
+    process.stdout.write(chunk)
+    scan(String(chunk))
+  }
+  bot.stdout.on('data', relay)
+  bot.stderr.on('data', relay)
 
   const tick = setInterval(async () => {
     await sync(['ping'])
