@@ -122,7 +122,7 @@ const run = {
   pull,
   push,
   clear: removeAll,
-  lock: () => lock(process.env.RUN_ID || String(process.pid), Number(process.env.LOCK_TTL_MS || 600000)),
+  lock: () => lock(process.env.RUN_ID || String(process.pid), Number(process.env.LOCK_TTL_MS || 180000)),
   unlock,
   ping: () => ping(process.env.RUN_ID || String(process.pid))
 }[cmd]
