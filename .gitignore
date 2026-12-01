@@ -1,0 +1,8 @@
+node_modules/
+session/
+logs/
+.npm-cache/
+temp/
+tmp/
+*.log
+.env
