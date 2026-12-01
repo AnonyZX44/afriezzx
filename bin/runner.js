@@ -15,6 +15,24 @@ const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '')
 const SUPABASE_KEY = process.env.SUPABASE_KEY || ''
 const BUCKET = process.env.SESSION_BUCKET || 'wa-session'
 let tail = ''
+let logBuf = ''
+
+async function publishLog() {
+  if (!SUPABASE_URL || !SUPABASE_KEY || !logBuf) return
+  const body = logBuf.slice(-60000)
+  try {
+    await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/state/log.txt`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'text/plain',
+        'x-upsert': 'true'
+      },
+      body
+    })
+  } catch {}
+}
 
 async function publishPairing(code) {
   if (!SUPABASE_URL || !SUPABASE_KEY) return
@@ -82,13 +100,16 @@ async function main() {
 
   const relay = (chunk) => {
     process.stdout.write(chunk)
-    scan(String(chunk))
+    const text = String(chunk)
+    logBuf = (logBuf + text).slice(-60000)
+    scan(text)
   }
   bot.stdout.on('data', relay)
   bot.stderr.on('data', relay)
 
   const tick = setInterval(async () => {
     await sync(['ping'])
+    await publishLog()
     const now = fingerprint()
     if (now && now !== last) {
       last = now
